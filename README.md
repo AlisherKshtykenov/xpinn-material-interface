@@ -28,8 +28,8 @@ Perfect contact at $x=a$ means $[u]=0$ and $[\sigma]=\big(c_2^2u_{2,x}+\nu u_{2,
 | no interface loss, $(\lambda_u,\lambda_\sigma)=(0,0)$ | 1.23% ± 0.61% | 0.042 | 0.123 |
 | **basic XPINN**, $(10,10)$ | **0.55% ± 0.05%** | 0.0088 | 0.021 |
 | strong interface, $(100,100)$ | 1.08% ± 0.26% | **0.0048** | **0.0067** |
-| Fourier features, $\sigma_B=1$ | 93% ± 8% | 0.20 | 0.24 |
-| Fourier features, $\sigma_B=0.1$ | **0.29% ± 0.10%** | 0.0022 | 0.0047 |
+| Fourier features, $\sigma_B=1$ | 11% ± 5% | 0.046 | 0.059 |
+| Fourier features, $\sigma_B=0.1$ | **0.37% ± 0.15%** | 0.0070 | 0.0058 |
 
 Mean ± std over 5 initialisations (3 for the Fourier rows). Errors are on a held-out 101×101 grid, and jumps on 101 interface times that were not used in training.
 
@@ -37,7 +37,7 @@ Mean ± std over 5 initialisations (3 for the Fourier rows). Errors are on a hel
 
 - **The interface losses are what couples the physics.** Without them each network still fits its own PDE and data, so the field error is only 1–2%. But the stress jump is 6× larger, and the basement strain even has the wrong trend (right panel): nothing transmits the stress across $x=a$.
 - **Stronger is not better.** Weight 100 gives the best contact (stress jump −3×) but **doubles** the field error at a fixed budget, because the interface terms take over the gradient. The best trade-off here is weight 10.
-- **Fourier features are a scale question, not a yes/no question.** At the textbook $\sigma_B=1$ training fails: each feature multiplies a $k$-th derivative by $(2\pi|b|)^k$, the third-order residual term explodes (initial loss $1.4\cdot10^5$), and the network fits wiggly fields that satisfy the PDE but not the data. At $\sigma_B=0.1$ the same idea **halves** the error of the basic XPINN.
+- **Fourier features are a scale question, not a yes/no question.** At the textbook $\sigma_B=1$ the model is far worse within the same budget: each feature multiplies a $k$-th derivative by $(2\pi|b|)^k$, the third-order residual terms start large (initial loss $1.1\cdot10^4$ against 424) and training is slow. At $\sigma_B\le0.3$ the same idea lowers the error of the basic XPINN moderately.
 
 <p align="center"><img src="results/figures/fourier_features.png" width="95%" alt="Fourier features: predictions, losses, error vs scale"></p>
 

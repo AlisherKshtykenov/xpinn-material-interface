@@ -80,19 +80,19 @@ ul { margin: 3px 0 5px 0; padding-left: 20px; } li { margin: 1.5px 0; }
 <li><b>Strengthened (100, 100):</b> contact satisfied best (σ-jump 3× smaller again), but the field error doubles: the interface terms dominate the gradient and the fixed 2000-step budget is spent on 128 interface points instead of the PDE and data. The weights trade interface consistency against global accuracy.</li></ul>
 
 <h2>6. Fourier features</h2>
-<p>Input z = (2x − 1, 2t − 1) replaced by γ(z) = [sin 2πBz, cos 2πBz], B ∈ ℝ<sup>16×2</sup>, B<sub>ij</sub> ~ N(0, σ<sub>B</sub>²), σ<sub>B</sub> = 1, drawn once and frozen; baseline weights, samples and budget.</p>
+<p>Input z = (x, t) ∈ [0, 1]² replaced by γ(z) = [sin 2πBz, cos 2πBz], B ∈ ℝ<sup>16×2</sup>, B<sub>ij</sub> ~ N(0, σ<sub>B</sub>²), σ<sub>B</sub> = 1, drawn once and frozen; baseline weights, samples and budget.</p>
 <table><tr><th></th><th>basic XPINN</th><th>Fourier σ<sub>B</sub> = 1</th><th>σ<sub>B</sub> = 0.1*</th><th>σ<sub>B</sub> = 0.3*</th><th>σ<sub>B</sub> = 3*</th></tr>
-<tr><td>relative L²</td><td>0.58%</td><td>99%</td><td class="best">0.29% ± 0.10%</td><td>1.1% ± 0.25%</td><td>102%</td></tr>
-<tr><td>RMS [u]</td><td>0.011</td><td>0.13</td><td class="best">0.0022</td><td>0.011</td><td>0.21</td></tr>
-<tr><td>RMS [σ]</td><td>0.024</td><td>0.22</td><td class="best">0.0047</td><td>0.016</td><td>8.2</td></tr></table>
+<tr><td>relative L²</td><td>0.58%</td><td>7.97%</td><td>0.37% ± 0.15%</td><td class="best">0.35% ± 0.04%</td><td>103%</td></tr>
+<tr><td>RMS [u]</td><td>0.011</td><td>0.050</td><td class="best">0.0070</td><td>0.0076</td><td>0.22</td></tr>
+<tr><td>RMS [σ]</td><td>0.024</td><td>0.078</td><td class="best">0.0058</td><td>0.0064</td><td>0.73</td></tr></table>
 <p style="font-size:8.8pt">* additional diagnostic, 3 seeds each.</p>
 <figure><img src="../results/figures/fourier_features.png" style="width:100%"><figcaption>Fig. 7. Predictions of the basic and Fourier XPINN, training losses, and error vs Fourier scale σ_B.</figcaption></figure>
-<p>At the prescribed σ<sub>B</sub> = 1 the Fourier-XPINN fails: its loss starts at 1.4·10⁵ and stalls near 57. The PDE residuals become small, but IC, BC and data losses stay at 1–2.3: it fits wiggly high-frequency fields. Each feature multiplies a k-th derivative by (2π|b|)<sup>k</sup>, so the third derivatives in the residual are amplified by up to ~10⁴ and the PDE gradient overwhelms the data. With σ<sub>B</sub> = 0.1 the same idea <b>halves</b> the basic error. Fourier features are therefore neither better nor worse in general; their scale must match the frequency content of the solution. This smooth manufactured benchmark (one temporal frequency, quadratic in x) favours low scales and does not test weak seismic echoes.</p>
+<p>At the prescribed σ<sub>B</sub> = 1 the Fourier-XPINN is clearly worse than the basic XPINN within the same budget: relative L² error 7.97% against 0.58% (11% ± 5% over 3 seeds), with 3–5 times larger interface jumps. Its loss starts at 1.1·10⁴ and ends at 0.34 (basic: 424 and 0.043), still decreasing; the observation and boundary losses lag most. Each feature multiplies a k-th derivative by (2π|b|)<sup>k</sup>, so third derivatives in the residual can be amplified by up to ~4·10³, which makes the PDE terms hard to balance against the data. With σ<sub>B</sub> ≤ 0.3 the error is moderately lower than the basic one (about 0.35% against 0.55%), and at σ<sub>B</sub> = 3 it is about 100% although the PDE residuals are small. Fourier features are therefore neither better nor worse in general; their scale must match the frequency content of the solution. This smooth manufactured benchmark (one temporal frequency, quadratic in x) favours low scales and does not test weak seismic echoes.</p>
 
 <h2>7. Conclusions and reproduction</h2>
 <ul><li>A two-network XPINN reproduces the kinked two-layer solution to 0.55% ± 0.05% relative error in 2000 Adam steps; the reference and its interface conditions are exact to 10⁻¹⁵.</li>
 <li>Interface losses are necessary (without them the stress coupling and the basement strain are wrong) but must be balanced (weight 100 halves the accuracy at fixed budget).</li>
-<li>Fourier features need a scale matched to the solution: σ<sub>B</sub> = 1 fails, σ<sub>B</sub> = 0.1 is the best model in this study.</li>
+<li>Fourier features need a scale matched to the solution: σ<sub>B</sub> = 1 is much worse than the basic XPINN, σ<sub>B</sub> ≤ 0.3 is moderately better.</li>
 <li>Limitations: short budget, one sample set, small networks; errors grow toward t = 1.</li></ul>
 <p><b>Reproduce:</b> <code>pip install -r requirements.txt</code>, then from the project folder <code>jupyter nbconvert --to notebook --execute --inplace notebooks/xpinn_interface.ipynb</code> (≈ 12 min on an Apple M4 CPU, no GPU). All figures and tables are written to <code>results/</code>.</p>
 </body></html>

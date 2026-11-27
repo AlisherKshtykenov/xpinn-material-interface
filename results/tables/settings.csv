@@ -12,9 +12,9 @@ fourier,False
 fourier_sigma,1.0
 optimizer,Adam (one instance for both subnetworks)
 batch,"full, no resampling"
-architecture,"2 x [2 -> 32 -> 32 -> 32 -> 1], tanh, Xavier normal, inputs scaled to [-1, 1]"
+architecture,"2 x [2 -> 32 -> 32 -> 32 -> 1], tanh, Xavier normal, inputs scaled to [-1, 1] (basic model)"
 samples,"128 PDE/layer, 64 IC/layer, 64 per outer boundary, 128 interface times, 64 observations/layer"
 sample seed,42
 evaluation,101x101 grid; 101 held-out interface times
-Fourier,"B in R^{16x2}, N(0, sigma_B^2), sigma_B = 1, frozen, shared by both subnetworks"
+Fourier,"B in R^{16x2}, N(0, sigma_B^2), sigma_B = 1, frozen, shared by both subnetworks, applied to z = (x, t)"
 dtype / device,float32 / cpu
