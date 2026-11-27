@@ -1,0 +1,98 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>XPINN report</title><style>
+@page { size: A4; margin: 16mm 15mm; }
+body { font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif; font-size: 10.2pt; line-height: 1.42; color: #1b1b1b; }
+h1 { font-size: 17pt; margin: 0 0 2px; } h2 { font-size: 12.5pt; margin: 14px 0 4px; border-bottom: 1px solid #ccc; padding-bottom: 2px; }
+.sub { color: #555; margin-bottom: 8px; }
+table { border-collapse: collapse; margin: 6px 0 8px; font-size: 9.3pt; }
+th, td { border: 1px solid #bbb; padding: 2.5px 7px; text-align: center; } th { background: #f0f0f0; }
+td:first-child, th:first-child { text-align: left; }
+img { display: block; margin: 6px auto; max-width: 100%; }
+figure { margin: 4px 0 8px; break-inside: avoid; } figcaption { font-size: 8.8pt; color: #444; text-align: center; }
+pre { font-size: 7.4pt; background: #f6f6f6; border: 1px solid #ddd; padding: 6px; line-height: 1.25; white-space: pre-wrap; break-inside: avoid; }
+.eq { text-align: center; margin: 4px 0; font-family: 'Times New Roman', serif; font-size: 11pt; }
+ul { margin: 3px 0 5px 0; padding-left: 20px; } li { margin: 1.5px 0; }
+.best { font-weight: bold; }
+</style></head><body>
+<h1>XPINNs at a Material Interface</h1>
+<div class="sub">Two-layer wave benchmark · one network per layer · 2026-11-27</div>
+
+<h2>1. Problem and model</h2>
+<p>Two layers meet at <i>x = a = 0.5</i> (the dimensionless image of the reservoir/basement contact at <i>X</i> = 2000 m of the seismic model, taking a window symmetric about the contact, e.g. <i>X</i> ∈ [1500, 2500] m). Layer 2 (0 &lt; x &lt; a) is Kelvin–Voigt viscoacoustic, layer 3 (a &lt; x &lt; 1) is acoustic, <i>t</i> ∈ [0, 1]:</p>
+<div class="eq">u<sub>2,tt</sub> − c<sub>2</sub><sup>2</sup>u<sub>2,xx</sub> − ν u<sub>2,xxt</sub> = f<sub>2</sub>, &nbsp;&nbsp; u<sub>3,tt</sub> − c<sub>3</sub><sup>2</sup>u<sub>3,xx</sub> = f<sub>3</sub>, &nbsp;&nbsp; c<sub>2</sub> = 1, c<sub>3</sub> = 1.5, ν = 0.05.</div>
+<p>Perfect contact: [u] = u<sub>2</sub>(a,t) − u<sub>3</sub>(a,t) = 0 and [σ] = (c<sub>2</sub><sup>2</sup>u<sub>2,x</sub> + ν u<sub>2,xt</sub>)(a,t) − c<sub>3</sub><sup>2</sup>u<sub>3,x</sub>(a,t) = 0. The XPINN uses one network per layer (2 → 32 → 32 → 32 → 1, tanh, inputs scaled to [−1, 1]); the networks are coupled only through the two interface losses evaluated at <b>the same</b> 128 interface times (otherwise the "jump" would include the change of the wave in time and be nonzero even for the exact solution).</p>
+<figure><img src="../results/figures/xpinn_diagram.png" style="width:92%"><figcaption>Fig. 1. Model diagram: seismic column, dimensionless domain, two subnetworks coupled at x = a.</figcaption></figure>
+
+<h2>2. Verification of the reference and the interface conditions</h2>
+<p>With g = cos πt + 0.3 sin πt, P = 1 + x + 0.2x², A = P(a) = 1.55, D = P′(a) = 1.2: u<sub>2</sub>*(a,t) = u<sub>3</sub>*(a,t) = A g and σ<sub>2</sub>* = σ<sub>3</sub>* = D(c<sub>2</sub><sup>2</sup>g + νg′), so both jumps vanish analytically, but the strains differ: u*<sub>2,x</sub>(a,0) = 1.2 vs u*<sub>3,x</sub>(a,0) = 1.2(1 + 0.015π)/2.25 ≈ 0.5585 (a kink). If displacement were continuous but stress not, L<sub>Γ,u</sub> = 0 while L<sub>Γ,σ</sub> &gt; 0. SymPy reproduces f<sub>2</sub>, f<sub>3</sub> exactly. Numerically (float64, autograd of u*, 100 random points):</p>
+<table><tr><th>quantity</th><th>max |·|</th></tr>
+<tr><td>PDE residual, layer 2 / layer 3</td><td>3.6·10⁻¹⁵ / 3.6·10⁻¹⁵</td></tr>
+<tr><td>displacement jump [u] / stress jump [σ]</td><td>0 / 4.4·10⁻¹⁶</td></tr>
+<tr><td>strain jump u<sub>2,x</sub> − u<sub>3,x</sub> at x = a (must not vanish)</td><td>0.70</td></tr></table>
+<figure><img src="../results/figures/reference_solution.png" style="width:88%"><figcaption>Fig. 2. Reference displacement (continuous, kinked at x = a) and strain (jumps at x = a) for t = 0, 0.5, 1.</figcaption></figure>
+
+<h2>3. Loss and settings</h2>
+<p>L = λ<sub>r</sub>(L<sub>r2</sub> + L<sub>r3</sub>) + λ<sub>IC</sub>L<sub>IC</sub> + λ<sub>BC</sub>L<sub>BC</sub> + λ<sub>d</sub>L<sub>d</sub> + λ<sub>u</sub>L<sub>Γ,u</sub> + λ<sub>σ</sub>L<sub>Γ,σ</sub>, with λ<sub>r</sub> = 1 and all other weights 10. L<sub>IC</sub> contains both u and u<sub>t</sub> at t = 0 (second order in time); L<sub>BC</sub> only the outer boundaries x = 0 and x = 1; L<sub>d</sub> uses exact u* at 64 interior points per layer. The complete loss code:</p>
+<pre>def loss_terms(model):
+    n2, n3 = model.net2, model.net3
+    x, t = req(S["x2r"]), req(S["t2r"])
+    L_r2 = residual2(derivs(n2, x, t), x, t).pow(2).mean()    # u_tt - c2^2 u_xx - nu u_xxt - f2
+    x, t = req(S["x3r"]), req(S["t3r"])
+    L_r3 = residual3(derivs(n3, x, t), x, t).pow(2).mean()    # u_tt - c3^2 u_xx - f3
+    L_ic = 0.0
+    for net, xi, u_ref, ut_ref in [(n2, S["x2i"], u2_star, u2_star_t), (n3, S["x3i"], u3_star, u3_star_t)]:
+        t0 = torch.zeros_like(xi).requires_grad_(True)
+        u0 = net(xi, t0)
+        L_ic = L_ic + (u0 - u_ref(xi, t0.detach())).pow(2).mean() \
+                    + (grad(u0, t0) - ut_ref(xi, t0.detach())).pow(2).mean()
+    x0, x1 = torch.zeros_like(S["tb0"]), torch.ones_like(S["tb1"])
+    L_bc = (n2(x0, S["tb0"]) - u2_star(x0, S["tb0"])).pow(2).mean() \
+         + (n3(x1, S["tb1"]) - u3_star(x1, S["tb1"])).pow(2).mean()
+    L_d = (n2(S["x2d"], S["t2d"]) - u2_star(S["x2d"], S["t2d"])).pow(2).mean() \
+        + (n3(S["x3d"], S["t3d"]) - u3_star(S["x3d"], S["t3d"])).pow(2).mean()
+    t = req(S["tg"])                                   # ONE set of interface times for both nets
+    dg2 = derivs(n2, req(torch.full_like(t, A_GAP)), t)
+    dg3 = derivs(n3, req(torch.full_like(t, A_GAP)), t)
+    L_gu = (dg2["u"] - dg3["u"]).pow(2).mean()                       # displacement jump
+    L_gs = (stress2(dg2) - stress3(dg3)).pow(2).mean()               # c2^2 u_x + nu u_xt - c3^2 u_x
+    return dict(r2=L_r2, r3=L_r3, ic=L_ic, bc=L_bc, d=L_d, gu=L_gu, gs=L_gs)</pre>
+<table><tr><th>setting</th><th>value</th></tr>
+<tr><td>seed (samples and weights)</td><td>42 (extra initialisation seeds 43–46 for robustness)</td></tr>
+<tr><td>points</td><td>128 PDE / layer · 64 IC / layer · 64 at x = 0 and 64 at x = 1 · 128 interface times · 64 observations / layer; fixed, no resampling</td></tr>
+<tr><td>optimiser</td><td>Adam, lr 10⁻³, 2000 full-batch steps, one optimiser for both networks; no budget reduction (≈ 19 s per run, CPU)</td></tr>
+<tr><td>evaluation</td><td>101 × 101 (x, t) grid; 101 evenly spaced interface times (none equal to a training time)</td></tr></table>
+<p>Scales: at initialisation the raw stress jump (1.46) is ≈ 40× the displacement jump (0.034), so the stress term dominates the coupling early on. The suggested weights were kept because after training both raw jumps are of similar size (1.3·10⁻⁴ and 5.1·10⁻⁴) and contribute ≈ 15% of the loss; Section 5 varies them explicitly.</p>
+
+<h2>4. Basic XPINN</h2>
+<figure><img src="../results/figures/loss_basic_xpinn.png" style="width:100%"><figcaption>Fig. 3. Raw (left) and weighted (right) loss components of the basic XPINN.</figcaption></figure>
+<figure><img src="../results/figures/prediction_vs_reference_basic.png" style="width:100%"><figcaption>Fig. 4. Prediction vs reference at t = 0.25, 0.5, 0.75 (top) and absolute error (bottom).</figcaption></figure>
+<p>The total loss falls from 424 to 0.043. Held-out: <b>relative L² error 0.58%</b> (max abs. error 0.036), <b>RMS [u] = 0.011</b>, <b>RMS [σ] = 0.024</b>. The jumps are largest at the ends of the time interval (σ-jump 0.097 at t = 0, u-jump 0.045 at t = 1); errors concentrate near t → 1, where nothing but the PDE constrains the solution.</p>
+<figure><img src="../results/figures/heldout_basic.png" style="width:100%"><figcaption>Fig. 5. Interface jumps on 101 held-out times; prediction and absolute error on the 101 × 101 grid.</figcaption></figure>
+
+<h2>5. Interface-weight experiment</h2>
+<table><tr><th>(λ<sub>u</sub>, λ<sub>σ</sub>)</th><th>rel. L² (seed 42)</th><th>rel. L² (5 seeds)</th><th>RMS [u] (5 seeds)</th><th>RMS [σ] (5 seeds)</th></tr>
+<tr><td>(0, 0)</td><td>1.85%</td><td>1.23% ± 0.61%</td><td>0.042</td><td>0.123</td></tr>
+<tr><td>(10, 10)</td><td class="best">0.58%</td><td class="best">0.55% ± 0.05%</td><td>0.0088</td><td>0.021</td></tr>
+<tr><td>(100, 100)</td><td>1.16%</td><td>1.08% ± 0.26%</td><td class="best">0.0048</td><td class="best">0.0067</td></tr></table>
+<figure><img src="../results/figures/interface_weights.png" style="width:100%"><figcaption>Fig. 6. |[u]| and |[σ]| on held-out times, and the strain near x = a at t = 0.5, for the three weightings.</figcaption></figure>
+<ul>
+<li><b>Removed (0, 0):</b> the two networks are independent; each fits its own PDE, IC, BC and observations, so the field error stays at 1–2%, but the stress jump is 6× and the displacement jump 5× larger, and the basement strain has the wrong trend: the transmitted stress is never imposed.</li>
+<li><b>Baseline (10, 10):</b> most accurate field and smallest seed-to-seed spread.</li>
+<li><b>Strengthened (100, 100):</b> contact satisfied best (σ-jump 3× smaller again), but the field error doubles: the interface terms dominate the gradient and the fixed 2000-step budget is spent on 128 interface points instead of the PDE and data. The weights trade interface consistency against global accuracy.</li></ul>
+
+<h2>6. Fourier features</h2>
+<p>Input z = (2x − 1, 2t − 1) replaced by γ(z) = [sin 2πBz, cos 2πBz], B ∈ ℝ<sup>16×2</sup>, B<sub>ij</sub> ~ N(0, σ<sub>B</sub>²), σ<sub>B</sub> = 1, drawn once and frozen; baseline weights, samples and budget.</p>
+<table><tr><th></th><th>basic XPINN</th><th>Fourier σ<sub>B</sub> = 1</th><th>σ<sub>B</sub> = 0.1*</th><th>σ<sub>B</sub> = 0.3*</th><th>σ<sub>B</sub> = 3*</th></tr>
+<tr><td>relative L²</td><td>0.58%</td><td>99%</td><td class="best">0.29% ± 0.10%</td><td>1.1% ± 0.25%</td><td>102%</td></tr>
+<tr><td>RMS [u]</td><td>0.011</td><td>0.13</td><td class="best">0.0022</td><td>0.011</td><td>0.21</td></tr>
+<tr><td>RMS [σ]</td><td>0.024</td><td>0.22</td><td class="best">0.0047</td><td>0.016</td><td>8.2</td></tr></table>
+<p style="font-size:8.8pt">* additional diagnostic, 3 seeds each.</p>
+<figure><img src="../results/figures/fourier_features.png" style="width:100%"><figcaption>Fig. 7. Predictions of the basic and Fourier XPINN, training losses, and error vs Fourier scale σ_B.</figcaption></figure>
+<p>At the prescribed σ<sub>B</sub> = 1 the Fourier-XPINN fails: its loss starts at 1.4·10⁵ and stalls near 57. The PDE residuals become small, but IC, BC and data losses stay at 1–2.3: it fits wiggly high-frequency fields. Each feature multiplies a k-th derivative by (2π|b|)<sup>k</sup>, so the third derivatives in the residual are amplified by up to ~10⁴ and the PDE gradient overwhelms the data. With σ<sub>B</sub> = 0.1 the same idea <b>halves</b> the basic error. Fourier features are therefore neither better nor worse in general; their scale must match the frequency content of the solution. This smooth manufactured benchmark (one temporal frequency, quadratic in x) favours low scales and does not test weak seismic echoes.</p>
+
+<h2>7. Conclusions and reproduction</h2>
+<ul><li>A two-network XPINN reproduces the kinked two-layer solution to 0.55% ± 0.05% relative error in 2000 Adam steps; the reference and its interface conditions are exact to 10⁻¹⁵.</li>
+<li>Interface losses are necessary (without them the stress coupling and the basement strain are wrong) but must be balanced (weight 100 halves the accuracy at fixed budget).</li>
+<li>Fourier features need a scale matched to the solution: σ<sub>B</sub> = 1 fails, σ<sub>B</sub> = 0.1 is the best model in this study.</li>
+<li>Limitations: short budget, one sample set, small networks; errors grow toward t = 1.</li></ul>
+<p><b>Reproduce:</b> <code>pip install -r requirements.txt</code>, then from the project folder <code>jupyter nbconvert --to notebook --execute --inplace notebooks/xpinn_interface.ipynb</code> (≈ 12 min on an Apple M4 CPU, no GPU). All figures and tables are written to <code>results/</code>.</p>
+</body></html>

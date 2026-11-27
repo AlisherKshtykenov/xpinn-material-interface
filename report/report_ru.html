@@ -1,0 +1,99 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>XPINN report</title><style>
+@page { size: A4; margin: 16mm 15mm; }
+body { font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif; font-size: 10.2pt; line-height: 1.42; color: #1b1b1b; }
+h1 { font-size: 17pt; margin: 0 0 2px; } h2 { font-size: 12.5pt; margin: 14px 0 4px; border-bottom: 1px solid #ccc; padding-bottom: 2px; }
+.sub { color: #555; margin-bottom: 8px; }
+table { border-collapse: collapse; margin: 6px 0 8px; font-size: 9.3pt; }
+th, td { border: 1px solid #bbb; padding: 2.5px 7px; text-align: center; } th { background: #f0f0f0; }
+td:first-child, th:first-child { text-align: left; }
+img { display: block; margin: 6px auto; max-width: 100%; }
+figure { margin: 4px 0 8px; break-inside: avoid; } figcaption { font-size: 8.8pt; color: #444; text-align: center; }
+pre { font-size: 7.4pt; background: #f6f6f6; border: 1px solid #ddd; padding: 6px; line-height: 1.25; white-space: pre-wrap; break-inside: avoid; }
+.eq { text-align: center; margin: 4px 0; font-family: 'Times New Roman', serif; font-size: 11pt; }
+ul { margin: 3px 0 5px 0; padding-left: 20px; } li { margin: 1.5px 0; }
+.best { font-weight: bold; }
+</style></head><body>
+<h1>XPINN на границе двух материалов</h1>
+<div class="sub">Двухслойная волновая задача · одна сеть на слой · 2026-11-27</div>
+
+
+<h2>1. Задача и модель</h2>
+<p>Два слоя соприкасаются в точке <i>x = a = 0.5</i>. Это безразмерный образ контакта коллектора и фундамента на глубине <i>X</i> = 2000 м из исходной сейсмической модели, если окно моделирования взять симметричным относительно контакта, например <i>X</i> ∈ [1500, 2500] м. Слой 2 (0 &lt; x &lt; a) вязкоакустический (Кельвин–Фойгт), слой 3 (a &lt; x &lt; 1) акустический, <i>t</i> ∈ [0, 1]:</p>
+<div class="eq">u<sub>2,tt</sub> − c<sub>2</sub><sup>2</sup>u<sub>2,xx</sub> − ν u<sub>2,xxt</sub> = f<sub>2</sub>, &nbsp;&nbsp; u<sub>3,tt</sub> − c<sub>3</sub><sup>2</sup>u<sub>3,xx</sub> = f<sub>3</sub>, &nbsp;&nbsp; c<sub>2</sub> = 1, c<sub>3</sub> = 1.5, ν = 0.05.</div>
+<p>Идеальный контакт: [u] = u<sub>2</sub>(a,t) − u<sub>3</sub>(a,t) = 0 и [σ] = (c<sub>2</sub><sup>2</sup>u<sub>2,x</sub> + ν u<sub>2,xt</sub>)(a,t) − c<sub>3</sub><sup>2</sup>u<sub>3,x</sub>(a,t) = 0. В XPINN на каждый слой своя сеть (2 → 32 → 32 → 32 → 1, tanh, входы нормированы в [−1, 1]). Сети связаны только двумя интерфейсными потерями, которые считаются в <b>одни и те же</b> 128 моментов времени. Иначе в «скачок» попало бы изменение волны во времени, и он был бы ненулевым даже на точном решении.</p>
+<figure><img src="../results/figures/xpinn_diagram.png" style="width:92%"><figcaption>Рис. 1. Схема модели: сейсмический разрез, безразмерная область, две подсети, связанные в x = a.</figcaption></figure>
+
+<h2>2. Проверка эталона и условий на границе</h2>
+<p>При g = cos πt + 0.3 sin πt, P = 1 + x + 0.2x², A = P(a) = 1.55, D = P′(a) = 1.2 имеем u<sub>2</sub>*(a,t) = u<sub>3</sub>*(a,t) = A g и σ<sub>2</sub>* = σ<sub>3</sub>* = D(c<sub>2</sub><sup>2</sup>g + νg′). Оба скачка аналитически равны нулю, а деформации различаются: u*<sub>2,x</sub>(a,0) = 1.2 против u*<sub>3,x</sub>(a,0) = 1.2(1 + 0.015π)/2.25 ≈ 0.5585, то есть излом. Если смещение непрерывно, а напряжение нет, то L<sub>Γ,u</sub> = 0, но L<sub>Γ,σ</sub> &gt; 0. SymPy в точности воспроизводит f<sub>2</sub> и f<sub>3</sub>. Численно (float64, autograd по u*, 100 случайных точек):</p>
+<table><tr><th>величина</th><th>max |·|</th></tr>
+<tr><td>невязка уравнения, слой 2 / слой 3</td><td>3.6·10⁻¹⁵ / 3.6·10⁻¹⁵</td></tr>
+<tr><td>скачок смещения [u] / скачок напряжения [σ]</td><td>0 / 4.4·10⁻¹⁶</td></tr>
+<tr><td>скачок деформации u<sub>2,x</sub> − u<sub>3,x</sub> в x = a (не должен исчезать)</td><td>0.70</td></tr></table>
+<figure><img src="../results/figures/reference_solution.png" style="width:88%"><figcaption>Рис. 2. Эталонное смещение (непрерывное, с изломом в x = a) и деформация (скачок в x = a) при t = 0, 0.5, 1.</figcaption></figure>
+
+<h2>3. Функция потерь и настройки</h2>
+<p>L = λ<sub>r</sub>(L<sub>r2</sub> + L<sub>r3</sub>) + λ<sub>IC</sub>L<sub>IC</sub> + λ<sub>BC</sub>L<sub>BC</sub> + λ<sub>d</sub>L<sub>d</sub> + λ<sub>u</sub>L<sub>Γ,u</sub> + λ<sub>σ</sub>L<sub>Γ,σ</sub>, где λ<sub>r</sub> = 1, а остальные веса равны 10. L<sub>IC</sub> включает и u, и u<sub>t</sub> при t = 0 (уравнение второго порядка по времени). L<sub>BC</sub> только на внешних границах x = 0 и x = 1. L<sub>d</sub> использует точные u* в 64 внутренних точках на слой. Полный код потерь:</p>
+<pre>def loss_terms(model):
+    n2, n3 = model.net2, model.net3
+    x, t = req(S["x2r"]), req(S["t2r"])
+    L_r2 = residual2(derivs(n2, x, t), x, t).pow(2).mean()    # u_tt - c2^2 u_xx - nu u_xxt - f2
+    x, t = req(S["x3r"]), req(S["t3r"])
+    L_r3 = residual3(derivs(n3, x, t), x, t).pow(2).mean()    # u_tt - c3^2 u_xx - f3
+    L_ic = 0.0
+    for net, xi, u_ref, ut_ref in [(n2, S["x2i"], u2_star, u2_star_t), (n3, S["x3i"], u3_star, u3_star_t)]:
+        t0 = torch.zeros_like(xi).requires_grad_(True)
+        u0 = net(xi, t0)
+        L_ic = L_ic + (u0 - u_ref(xi, t0.detach())).pow(2).mean() \
+                    + (grad(u0, t0) - ut_ref(xi, t0.detach())).pow(2).mean()
+    x0, x1 = torch.zeros_like(S["tb0"]), torch.ones_like(S["tb1"])
+    L_bc = (n2(x0, S["tb0"]) - u2_star(x0, S["tb0"])).pow(2).mean() \
+         + (n3(x1, S["tb1"]) - u3_star(x1, S["tb1"])).pow(2).mean()
+    L_d = (n2(S["x2d"], S["t2d"]) - u2_star(S["x2d"], S["t2d"])).pow(2).mean() \
+        + (n3(S["x3d"], S["t3d"]) - u3_star(S["x3d"], S["t3d"])).pow(2).mean()
+    t = req(S["tg"])                                   # ONE set of interface times for both nets
+    dg2 = derivs(n2, req(torch.full_like(t, A_GAP)), t)
+    dg3 = derivs(n3, req(torch.full_like(t, A_GAP)), t)
+    L_gu = (dg2["u"] - dg3["u"]).pow(2).mean()                       # displacement jump
+    L_gs = (stress2(dg2) - stress3(dg3)).pow(2).mean()               # c2^2 u_x + nu u_xt - c3^2 u_x
+    return dict(r2=L_r2, r3=L_r3, ic=L_ic, bc=L_bc, d=L_d, gu=L_gu, gs=L_gs)</pre>
+<table><tr><th>настройка</th><th>значение</th></tr>
+<tr><td>seed (точки и веса)</td><td>42 (для проверки устойчивости ещё seed 43–46 для начальных весов)</td></tr>
+<tr><td>точки</td><td>128 для уравнения на слой · 64 начальных на слой · по 64 при x = 0 и x = 1 · 128 моментов на границе · 64 наблюдения на слой; фиксированы, без пересэмплирования</td></tr>
+<tr><td>оптимизатор</td><td>Adam, lr 10⁻³, 2000 шагов по всем точкам, один оптимизатор на обе сети; бюджет не сокращался (≈ 19 с на прогон, CPU)</td></tr>
+<tr><td>проверка</td><td>сетка 101 × 101 по (x, t); 101 равноотстоящий момент на границе (ни один не совпадает с обучающим)</td></tr></table>
+<p>Масштабы: в начале сырой скачок напряжения (1.46) примерно в 40 раз больше скачка смещения (0.034), поэтому сначала склейку определяет напряжение. Предложенные веса оставлены: после обучения оба сырых скачка одного порядка (1.3·10⁻⁴ и 5.1·10⁻⁴) и дают около 15% потери. В разделе 5 веса меняются явно.</p>
+
+<h2>4. Базовый XPINN</h2>
+<figure><img src="../results/figures/loss_basic_xpinn.png" style="width:100%"><figcaption>Рис. 3. Сырые (слева) и взвешенные (справа) составляющие потерь базового XPINN.</figcaption></figure>
+<figure><img src="../results/figures/prediction_vs_reference_basic.png" style="width:100%"><figcaption>Рис. 4. Предсказание и эталон при t = 0.25, 0.5, 0.75 (сверху) и абсолютная ошибка (снизу).</figcaption></figure>
+<p>Общая потеря падает с 424 до 0.043. На отложенных точках: <b>ошибка L² 0.58%</b> (максимальная абсолютная 0.036), <b>RMS [u] = 0.011</b>, <b>RMS [σ] = 0.024</b>. Скачки больше всего на концах интервала времени (скачок σ равен 0.097 при t = 0, скачок u равен 0.045 при t = 1). Ошибки собираются у t → 1, где решение задаёт только уравнение.</p>
+<figure><img src="../results/figures/heldout_basic.png" style="width:100%"><figcaption>Рис. 5. Скачки на границе в 101 отложенный момент; предсказание и абсолютная ошибка на сетке 101 × 101.</figcaption></figure>
+
+<h2>5. Эксперимент с весами интерфейса</h2>
+<table><tr><th>(λ<sub>u</sub>, λ<sub>σ</sub>)</th><th>ошибка L² (seed 42)</th><th>ошибка L² (5 seed)</th><th>RMS [u] (5 seed)</th><th>RMS [σ] (5 seed)</th></tr>
+<tr><td>(0, 0)</td><td>1.85%</td><td>1.23% ± 0.61%</td><td>0.042</td><td>0.123</td></tr>
+<tr><td>(10, 10)</td><td class="best">0.58%</td><td class="best">0.55% ± 0.05%</td><td>0.0088</td><td>0.021</td></tr>
+<tr><td>(100, 100)</td><td>1.16%</td><td>1.08% ± 0.26%</td><td class="best">0.0048</td><td class="best">0.0067</td></tr></table>
+<figure><img src="../results/figures/interface_weights.png" style="width:100%"><figcaption>Рис. 6. |[u]| и |[σ]| в отложенные моменты и деформация около x = a при t = 0.5 для трёх вариантов весов.</figcaption></figure>
+<ul>
+<li><b>Без интерфейса (0, 0):</b> сети независимы. Каждая выполняет своё уравнение, начальные и граничные условия и наблюдения, поэтому ошибка поля 1–2%, но скачок напряжения в 6 раз, а скачок смещения в 5 раз больше. Деформация в фундаменте меняется в неверную сторону: передаваемое напряжение нигде не задано.</li>
+<li><b>Базовый (10, 10):</b> самое точное поле и самый малый разброс между seed.</li>
+<li><b>Усиленный (100, 100):</b> контакт выполняется лучше всего (скачок σ ещё в 3 раза меньше), но ошибка поля вдвое больше. Интерфейсные потери забирают градиент, и фиксированные 2000 шагов уходят на 128 точек границы, а не на уравнение и данные. Веса задают компромисс между согласованностью на границе и точностью во всей области.</li></ul>
+
+<h2>6. Fourier features</h2>
+<p>Вход z = (2x − 1, 2t − 1) заменён на γ(z) = [sin 2πBz, cos 2πBz], B ∈ ℝ<sup>16×2</sup>, B<sub>ij</sub> ~ N(0, σ<sub>B</sub>²), σ<sub>B</sub> = 1. Матрица выбрана один раз и заморожена. Веса, точки и бюджет как у базовой модели.</p>
+<table><tr><th></th><th>базовый XPINN</th><th>Fourier σ<sub>B</sub> = 1</th><th>σ<sub>B</sub> = 0.1*</th><th>σ<sub>B</sub> = 0.3*</th><th>σ<sub>B</sub> = 3*</th></tr>
+<tr><td>ошибка L²</td><td>0.58%</td><td>99%</td><td class="best">0.29% ± 0.10%</td><td>1.1% ± 0.25%</td><td>102%</td></tr>
+<tr><td>RMS [u]</td><td>0.011</td><td>0.13</td><td class="best">0.0022</td><td>0.011</td><td>0.21</td></tr>
+<tr><td>RMS [σ]</td><td>0.024</td><td>0.22</td><td class="best">0.0047</td><td>0.016</td><td>8.2</td></tr></table>
+<p style="font-size:8.8pt">* дополнительная диагностика, по 3 seed.</p>
+<figure><img src="../results/figures/fourier_features.png" style="width:100%"><figcaption>Рис. 7. Предсказания базового и Fourier XPINN, потери при обучении и ошибка в зависимости от масштаба σ_B.</figcaption></figure>
+<p>При заданном σ<sub>B</sub> = 1 Fourier-XPINN не обучается: потеря стартует с 1.4·10⁵ и застревает около 57. Невязки уравнений становятся малыми, но начальные, граничные условия и данные остаются на уровне 1–2.3: сеть подгоняет «волнистые» высокочастотные поля. Каждый признак умножает k-ю производную на (2π|b|)<sup>k</sup>, поэтому третьи производные в невязке усиливаются до ~10⁴ раз, и градиент уравнения заглушает данные. При σ<sub>B</sub> = 0.1 та же идея <b>вдвое</b> уменьшает ошибку базовой модели. Значит, Fourier features не лучше и не хуже вообще: их масштаб должен соответствовать частотам решения. Этот гладкий искусственный пример (одна частота по времени, квадратичный профиль по x) выигрывает от малых масштабов и не проверяет слабые сейсмические отражения.</p>
+
+<h2>7. Выводы и воспроизведение</h2>
+<ul><li>XPINN из двух сетей воспроизводит решение с изломом с ошибкой 0.55% ± 0.05% за 2000 шагов Adam; эталон и условия на границе точны до 10⁻¹⁵.</li>
+<li>Интерфейсные потери необходимы (без них неверны передача напряжения и деформация в фундаменте), но их нужно уравновешивать (вес 100 вдвое ухудшает точность при том же бюджете).</li>
+<li>Масштаб Fourier features должен соответствовать решению: σ<sub>B</sub> = 1 проваливается, σ<sub>B</sub> = 0.1 — лучшая модель в этой работе.</li>
+<li>Ограничения: короткое обучение, один набор точек, маленькие сети; ошибка растёт к t = 1.</li></ul>
+<p><b>Воспроизведение:</b> <code>pip install -r requirements.txt</code>, затем из папки проекта <code>jupyter nbconvert --to notebook --execute --inplace notebooks/xpinn_interface.ipynb</code> (около 12 минут на CPU Apple M4, GPU не нужен). Все рисунки и таблицы сохраняются в <code>results/</code>.</p>
+</body></html>
