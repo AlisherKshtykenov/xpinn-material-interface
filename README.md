@@ -2,7 +2,7 @@
 
 # XPINN Material Interface
 
-**Domain-decomposed physics-informed networks (XPINN) for a wave crossing a material interface: a Kelvin–Voigt viscoacoustic "reservoir" welded to an acoustic "basement", one network per layer, coupled only by displacement and stress continuity. Plus two controlled experiments: how strongly to enforce the interface, and whether Fourier-feature inputs help.**
+**Domain-decomposed physics-informed networks (XPINN) for a wave crossing a material interface. A Kelvin–Voigt viscoacoustic "reservoir" is welded to an acoustic "basement". Each layer has its own network, and only displacement and stress continuity couple them. Two controlled experiments test how strongly to enforce the interface and when Fourier-feature inputs help.**
 
 ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
@@ -17,7 +17,7 @@ English · [Русский](README.ru.md)
 
 $$u_{2,tt}-c_2^2u_{2,xx}-\nu\,u_{2,xxt}=f_2\ \ (0<x<a),\qquad u_{3,tt}-c_3^2u_{3,xx}=f_3\ \ (a<x<1),\qquad c_2=1,\ c_3=1.5,\ \nu=0.05,\ a=0.5 .$$
 
-Perfect contact at $x=a$ means $[u]=0$ and $[\sigma]=\big(c_2^2u_{2,x}+\nu u_{2,xt}\big)-c_3^2u_{3,x}=0$. The manufactured solution satisfies both exactly, but its **strain jumps** ($u_x=1.2$ vs $0.56$ at $t=0$): the displacement has a kink that one smooth network would smear. So each layer gets its own $3\times32$ tanh network, and the two networks only interact through the interface losses evaluated at **shared** interface times.
+Perfect contact at $x=a$ means $[u]=0$ and $[\sigma]=\big(c_2^2u_{2,x}+\nu u_{2,xt}\big)-c_3^2u_{3,x}=0$. The manufactured solution satisfies both exactly, but its **strain jumps** ($u_x=1.2$ vs $0.56$ at $t=0$). The displacement has a kink that one smooth network would smear. So each layer gets its own $3\times32$ tanh network. The two networks interact only through the interface losses, evaluated at **shared** interface times.
 
 <p align="center"><img src="results/figures/xpinn_diagram.png" width="88%" alt="XPINN diagram"></p>
 
@@ -37,7 +37,7 @@ Mean ± std over 5 initialisations (3 for the Fourier rows). Errors are on a hel
 
 - **The interface losses are what couples the physics.** Without them each network still fits its own PDE and data, so the field error is only 1–2%. But the stress jump is 6× larger, and the basement strain even has the wrong trend (right panel): nothing transmits the stress across $x=a$.
 - **Stronger is not better.** Weight 100 gives the best contact (stress jump −3×) but **doubles** the field error at a fixed budget, because the interface terms take over the gradient. The best trade-off here is weight 10.
-- **Fourier features are a scale question, not a yes/no question.** At the textbook $\sigma_B=1$ the model is far worse within the same budget: each feature multiplies a $k$-th derivative by $(2\pi|b|)^k$, the third-order residual terms start large (initial loss $1.1\cdot10^4$ against 424) and training is slow. At $\sigma_B\le0.3$ the same idea lowers the error of the basic XPINN moderately.
+- **Whether Fourier features help depends on their scale $\sigma_B$.** At the textbook $\sigma_B=1$ the model is far worse within the same budget. Each feature multiplies a $k$-th derivative by $(2\pi|b|)^k$. So the third-order residual terms start large (initial loss $1.1\cdot10^4$ against 424), and training is slow. At $\sigma_B\le0.3$ the same idea lowers the error of the basic XPINN moderately.
 
 <p align="center"><img src="results/figures/fourier_features.png" width="95%" alt="Fourier features: predictions, losses, error vs scale"></p>
 
